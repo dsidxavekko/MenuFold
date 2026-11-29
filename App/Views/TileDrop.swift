@@ -51,9 +51,9 @@ final class FileDropProbe {
 enum SpringLoad {
     private static var timer: Timer?
 
-    /// The action is `@Sendable` because it is handed to the timer's block, which is one; it stays on
+    /// A `@MainActor` function is implicitly Sendable, as the timer block needs; it stays on
     /// the main actor (a `Timer` fires on the main run loop and the block calls it there).
-    static func schedule(_ action: @escaping @MainActor @Sendable () -> Void) {
+    static func schedule(_ action: @escaping @MainActor () -> Void) {
         guard timer == nil else { return }
         let t = Timer(timeInterval: Theme.springLoadDelay, repeats: false) { _ in
             MainActor.assumeIsolated {
@@ -96,7 +96,7 @@ struct TileDropDelegate: DropDelegate {
     var setFileTarget: ((Bool) -> Void)?
     var probe: FileDropProbe?
     /// An app held over the center for `Theme.springLoadDelay` (opens a folder).
-    var springLoad: (@MainActor @Sendable () -> Void)?
+    var springLoad: (@MainActor () -> Void)?
 
     private static let acceptedTypes: [UTType] = [.menuFoldAppID, .menuFoldFolderID, .fileURL]
 
@@ -296,7 +296,7 @@ private struct TileDropModifier: ViewModifier {
     var supportsFiles: (([URL]) -> Bool)?
     var openFiles: (([URL]) -> Void)?
     var fileTarget: ((Bool) -> Void)?
-    var springLoad: (@MainActor @Sendable () -> Void)?
+    var springLoad: (@MainActor () -> Void)?
 
     @State private var probe = FileDropProbe()
 
@@ -330,7 +330,7 @@ extension View {
         supportsFiles: (([URL]) -> Bool)? = nil,
         openFiles: (([URL]) -> Void)? = nil,
         fileTarget: ((Bool) -> Void)? = nil,
-        springLoad: (@MainActor @Sendable () -> Void)? = nil
+        springLoad: (@MainActor () -> Void)? = nil
     ) -> some View {
         modifier(TileDropModifier(
             allowsCenter: allowsCenter, allowsReorder: allowsReorder, width: width ?? GridMetrics.tileWidth,

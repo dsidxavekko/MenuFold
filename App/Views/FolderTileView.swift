@@ -99,14 +99,14 @@ struct FolderTileView: View {
 
     /// Spring-loaded folder: an app held over the tile for `Theme.springLoadDelay` opens it. Kept out
     /// of the modifier chain in `body`, where the closure literal alone was too much for the type checker.
-    private var springLoadAction: (@MainActor @Sendable () -> Void)? {
+    private var springLoadAction: (@MainActor () -> Void)? {
         guard canAcceptDrops else { return nil }
         // Capture values, not `self`: a closure over this (non-Sendable) view struct is not
         // `@Sendable`, which Swift 6.3 (Xcode 26 runners) rejects when it is passed on.
         let model = model
         let folderID = folder.id
         let reduceMotion = reduceMotion
-        return { @MainActor @Sendable in
+        return { @MainActor in
             withAnimation(Theme.motion(Theme.morph, reduceMotion: reduceMotion)) {
                 model.openFolderID = folderID
             }
