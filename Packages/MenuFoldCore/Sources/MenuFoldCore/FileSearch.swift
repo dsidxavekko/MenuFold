@@ -131,6 +131,9 @@ public enum FileSearch {
     /// Hard ceiling, whatever a caller asks for: a broad Spotlight query must not be able to fill
     /// the panel with hundreds of rows.
     public static let maxLimit = 20
+    /// Hits a provider looks at before ranking. Far more than it returns: the best match (an exact
+    /// name) is often not among the most recently changed files.
+    public static let scanLimit = 5000
 
     /// The files matching `query`, best first, at most `limit` of them (and at most `maxLimit`).
     ///
@@ -255,4 +258,14 @@ public enum FileSearch {
 /// hits through `FileSearch.isCandidate`, and to honour `limit`.
 public protocol FileSearching: Sendable {
     func searchFiles(matching term: String, limit: Int) async -> [FileItem]
+    /// Same, narrowed to one kind (`~kind:pdf report`). A provider that can should apply the kind
+    /// before `limit`, or files of other kinds use up the places.
+    func searchFiles(matching term: String, kind: FileKind?, limit: Int) async -> [FileItem]
+}
+
+extension FileSearching {
+    /// Providers that know nothing about kinds: the model filters their answer.
+    public func searchFiles(matching term: String, kind: FileKind?, limit: Int) async -> [FileItem] {
+        await searchFiles(matching: term, limit: limit)
+    }
 }

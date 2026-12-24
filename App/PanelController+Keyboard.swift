@@ -142,7 +142,8 @@ extension PanelController {
             canUndo: model.canUndo,
             canRedo: model.canRedo,
             canTrash: app.map { model.canTrash($0) } ?? false,
-            rows: folderOpen ? Self.folderRows : AppPreferences.shared.effectiveRows
+            rows: folderOpen ? Self.folderRows : AppPreferences.shared.effectiveRows,
+            fileSelected: model.selectedFile != nil
         )
     }
 

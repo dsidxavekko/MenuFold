@@ -92,6 +92,7 @@ struct SettingsView: View {
                 LabeledContent("Сполучення буфера обміну") {
                     HotKeyRecorder(hotKey: $prefs.clipboardHotKey)
                 }
+                .disabled(!prefs.showsClipboardTab)
                 Toggle("Показувати значок у рядку меню", isOn: $prefs.showsMenuBarIcon)
                 Toggle("Відкривати на останній вкладці", isOn: $prefs.rememberLastTab)
                 Toggle("Не ховати панель після запуску програми", isOn: $prefs.keepsPanelOpenAfterLaunch)

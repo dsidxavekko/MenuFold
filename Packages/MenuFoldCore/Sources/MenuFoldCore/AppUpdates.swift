@@ -178,6 +178,17 @@ public enum AppUpdateParsing {
         }
     }
 
+    /// Whether a cask version is newer than the app on disk. `--greedy` also lists casks whose app
+    /// updated itself, because the Caskroom still records the old version, so the bundle's own
+    /// version decides. The part after a comma ("1.2.3,4567") is a build or a download id, not part
+    /// of the app's version. `latest` says nothing about versions and never counts as newer.
+    static func isCaskNewer(_ caskVersion: String, than installed: String?) -> Bool {
+        let version = String(caskVersion.prefix { $0 != "," })
+        guard version.lowercased() != "latest" else { return false }
+        guard let installed else { return true }
+        return isNewer(version, than: installed)
+    }
+
     // MARK: iTunes lookup
 
     public struct StoreVersion: Equatable, Sendable {
@@ -201,6 +212,8 @@ public enum AppUpdateParsing {
         public var shortVersion: String?
         public var minimumSystemVersion: String?
         public var isInformational = false
+        /// `sparkle:channel` ("beta", …); nil for the default channel everybody gets.
+        public var channel: String?
     }
 
     /// Items of an appcast, unordered. Parsed with `XMLParser` (no external entities are resolved).
@@ -213,10 +226,11 @@ public enum AppUpdateParsing {
         return delegate.items
     }
 
-    /// The newest item the OS can run, nil if none.
+    /// The newest item of the default channel the OS can run, nil if none. Items of other channels
+    /// (beta, nightly) are only offered by Sparkle to users who opted in inside that app.
     public static func newestAppcastItem(_ items: [AppcastItem], osVersion: String) -> AppcastItem? {
         items.filter { item in
-            !item.isInformational && !item.version.isEmpty &&
+            !item.isInformational && item.channel == nil && !item.version.isEmpty &&
                 (item.minimumSystemVersion.map { compare($0, osVersion) != .orderedDescending } ?? true)
         }.max { compare($0.version, $1.version) == .orderedAscending }
     }
@@ -249,6 +263,7 @@ public enum AppUpdateParsing {
             case "sparkle:version": if current != nil, !value.isEmpty { current?.version = value }
             case "sparkle:shortVersionString": if current != nil, !value.isEmpty { current?.shortVersion = value }
             case "sparkle:minimumSystemVersion": if current != nil, !value.isEmpty { current?.minimumSystemVersion = value }
+            case "sparkle:channel": if current != nil, !value.isEmpty { current?.channel = value }
             case "item": if let c = current { items.append(c) }; current = nil
             default: break
             }
@@ -287,7 +302,8 @@ public final class DefaultAppUpdateChecker: AppUpdateChecker, @unchecked Sendabl
         if !cask.isEmpty, let outdated = await brewOutdated() {
             let byToken = Dictionary(outdated.map { ($0.token, $0) }, uniquingKeysWith: { a, _ in a })
             for app in cask {
-                guard let token = app.caskToken, let o = byToken[token] else { continue }
+                guard let token = app.caskToken, let o = byToken[token],
+                      AppUpdateParsing.isCaskNewer(o.current, than: app.shortVersion) else { continue }
                 result[app.id] = AvailableUpdate(appID: app.id, kind: .homebrew, installedVersion: app.shortVersion ?? o.installed,
                                                  newVersion: o.current, caskToken: token)
             }

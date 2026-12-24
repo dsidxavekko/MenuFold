@@ -28,6 +28,17 @@ struct TrashConfirmationCard: View {
 
     private var leftovers: [Leftover]? { plan?.leftovers }
 
+    /// Moving to the Trash waits for the dry run: before it the user has not seen which support files
+    /// go too, and Return would silently leave them behind. Quitting the app and showing it in Finder
+    /// after a failure need no numbers.
+    static func isPrimaryReady(hasError: Bool, isRunning: Bool, hasPlan: Bool) -> Bool {
+        hasError || isRunning || hasPlan
+    }
+
+    private var isPrimaryReady: Bool {
+        Self.isPrimaryReady(hasError: errorMessage != nil, isRunning: isRunning, hasPlan: plan != nil)
+    }
+
     private var isRunning: Bool { RunningAppsMonitor.shared.isRunning(app.id) }
 
     var body: some View {
@@ -248,11 +259,12 @@ struct TrashConfirmationCard: View {
             .buttonStyle(.glassProminent)
             .tint(.red)
             .keyboardShortcut(.defaultAction)
+            .disabled(!isPrimaryReady)
         }
     }
 
     private func primaryAction() {
-        guard !isBusy else { return }
+        guard !isBusy, isPrimaryReady else { return }
         if errorMessage != nil {
             model.revealInFinder(app)
         } else if isRunning {

@@ -14,8 +14,9 @@ struct GridView: View {
     /// Drives the staggered fade/scale-in of the first rows each time the panel opens.
     @State private var isRevealed = false
 
-    /// Column count from Settings. Read from `body` (through here), so a change re-renders the grid.
-    private var columnCount: Int { AppPreferences.shared.columns }
+    /// Column count the panel really has: Settings' value, or fewer on a small screen, the same number
+    /// the panel's width and the arrow keys use. Read from `body` (through here), so a change re-renders the grid.
+    var columnCount: Int { GridMetrics.columns }
 
     private var columns: [SwiftUI.GridItem] {
         Array(repeating: SwiftUI.GridItem(.flexible(), spacing: 4), count: columnCount)

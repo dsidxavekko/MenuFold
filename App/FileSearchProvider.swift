@@ -17,7 +17,8 @@ import MenuFoldCore
 final class SpotlightFileSearchProvider: FileSearching {
     /// How long one query may take before it answers with nothing.
     private let timeout: Duration
-    /// Answers already given, so typing a query back and forth costs nothing (20 queries).
+    /// Answers just given, so typing a query back and forth costs nothing (20 queries, a few seconds:
+    /// files come and go, and MenuFold runs for weeks).
     private let cache = FileQueryCache(capacity: 20)
 
     init(timeout: Duration = .milliseconds(1500)) {
@@ -25,24 +26,36 @@ final class SpotlightFileSearchProvider: FileSearching {
     }
 
     func searchFiles(matching term: String, limit: Int) async -> [FileItem] {
+        await searchFiles(matching: term, kind: nil, limit: limit)
+    }
+
+    func searchFiles(matching term: String, kind: FileKind?, limit: Int) async -> [FileItem] {
         let text = term.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, limit > 0, !Task.isCancelled else { return [] }
         // The model asks for what it can show; the ceiling keeps a wrong caller from asking for the
         // whole disk.
         let bounded = min(limit, FileSearch.maxLimit)
-        let key = Self.cacheKey(text: text, limit: bounded)
+        let key = Self.cacheKey(text: text, kind: kind, limit: bounded)
         if let cached = await cache.value(for: key) { return cached }
-        let items = await Task { @MainActor [timeout] in
-            await SpotlightFileQuery(text: text, limit: bounded, timeout: timeout).run()
+        let hits = await Task { @MainActor [timeout] in
+            await SpotlightFileQuery(text: text, kind: kind, timeout: timeout).run()
         }.value
+        // Off the main actor: there may be thousands of hits.
+        let items = Self.best(hits, text: text, kind: kind, limit: bounded)
         // Only a real answer is worth keeping: an empty one may just mean "still indexing", and a
         // cached empty answer would hide the files of a later, successful query.
         if !items.isEmpty { await cache.store(items, for: key) }
         return items
     }
 
-    private static func cacheKey(text: String, limit: Int) -> String {
-        "\(limit)|\(text)"
+    /// Candidates first, then ranked, and only then cut to `limit`, so an older file with exactly the
+    /// typed name is not lost behind newer, looser matches.
+    static func best(_ hits: [FileItem], text: String, kind: FileKind?, limit: Int) -> [FileItem] {
+        FileSearch.rank(hits.filter(FileSearch.isCandidate), query: text, limit: limit, kind: kind)
+    }
+
+    private static func cacheKey(text: String, kind: FileKind?, limit: Int) -> String {
+        "\(limit)|\(kind?.rawValue ?? "")|\(text)"
     }
 }
 
@@ -52,9 +65,9 @@ final class SpotlightFileSearchProvider: FileSearching {
 /// main-actor bound: `NSMetadataQuery` delivers its notifications on the run loop, and reading its
 /// results from another thread is not supported.
 @MainActor
-private final class SpotlightFileQuery {
+final class SpotlightFileQuery {
     private let text: String
-    private let limit: Int
+    private let kind: FileKind?
     private let timeout: Duration
     private let query = NSMetadataQuery()
     private var observer: NSObjectProtocol?
@@ -63,9 +76,9 @@ private final class SpotlightFileQuery {
     /// The gather notification and the timeout can both arrive; the continuation resumes once.
     private var didFinish = false
 
-    init(text: String, limit: Int, timeout: Duration) {
+    init(text: String, kind: FileKind?, timeout: Duration) {
         self.text = text
-        self.limit = limit
+        self.kind = kind
         self.timeout = timeout
     }
 
@@ -77,8 +90,7 @@ private final class SpotlightFileQuery {
             // The home folder only: documents live there, and the app grid already covers the system
             // locations. `FileSearch` still filters ~/Library and the Trash out of the hits.
             query.searchScopes = [FileManager.default.homeDirectoryForCurrentUser]
-            query.predicate = NSPredicate(format: "%K LIKE[c] %@", NSMetadataItemFSNameKey,
-                                          "*" + Self.escaped(text) + "*")
+            query.predicate = Self.predicate(text: text, kind: kind)
             query.sortDescriptors = [NSSortDescriptor(key: NSMetadataItemFSContentChangeDateKey, ascending: false)]
             observer = NotificationCenter.default.addObserver(
                 forName: .NSMetadataQueryDidFinishGathering, object: query, queue: .main
@@ -117,16 +129,13 @@ private final class SpotlightFileQuery {
         watchdog = nil
     }
 
-    /// Reads the hits the query gathered, freshest first as it sorted them, each one filtered with
-    /// `FileSearch.isCandidate`, at most `limit`.
+    /// Up to `FileSearch.scanLimit` raw hits, freshest first as the query sorted them. Only attribute
+    /// reads happen here (a few milliseconds per thousand); see `SpotlightFileSearchProvider.best`.
     private func items(from query: NSMetadataQuery) -> [FileItem] {
-        // A few more hits than the panel shows are read, since the filter drops some of them (app
-        // bundles, caches, build output); reading more of the result set blocks the run loop.
-        let fetchLimit = min(max(limit * 4, 24), 120)
         var items: [FileItem] = []
-        items.reserveCapacity(limit)
-        for hit in query.results.prefix(fetchLimit) {
-            guard let hit = hit as? NSMetadataItem,
+        query.disableUpdates()
+        for index in 0..<min(query.resultCount, FileSearch.scanLimit) {
+            guard let hit = query.result(at: index) as? NSMetadataItem,
                   let path = hit.value(forAttribute: NSMetadataItemPathKey) as? String, !path.isEmpty
             else { continue }
             let item = FileItem(
@@ -134,11 +143,20 @@ private final class SpotlightFileQuery {
                 modified: hit.value(forAttribute: NSMetadataItemFSContentChangeDateKey) as? Date,
                 size: (hit.value(forAttribute: NSMetadataItemFSSizeKey) as? NSNumber)?.int64Value
             )
-            guard FileSearch.isCandidate(item) else { continue }
             items.append(item)
-            if items.count == limit { break }
         }
         return items
+    }
+
+    /// Name contains `text`; with a kind, the extension is one of the kind's as well.
+    static func predicate(text: String, kind: FileKind?) -> NSPredicate {
+        func name(like pattern: String) -> NSPredicate {
+            NSPredicate(format: "%K LIKE[c] %@", NSMetadataItemFSNameKey, pattern)
+        }
+        let matchesText = name(like: "*" + escaped(text) + "*")
+        guard let kind else { return matchesText }
+        let matchesKind = NSCompoundPredicate(orPredicateWithSubpredicates: kind.extensions.sorted().map { name(like: "*." + $0) })
+        return NSCompoundPredicate(andPredicateWithSubpredicates: [matchesText, matchesKind])
     }
 
     /// `text` with the wildcards of a `LIKE` predicate escaped: a file called "a*b" must match
@@ -156,23 +174,28 @@ private final class SpotlightFileQuery {
 
 // MARK: - Cache
 
-/// The last few answers, oldest dropped first. An actor because `searchFiles` is `nonisolated`: the
+/// The last few answers, oldest dropped first and none kept longer than `lifetime`. An actor because `searchFiles` is `nonisolated`: the
 /// panel may ask from any task, while the rows it gets back are plain values.
-private actor FileQueryCache {
+actor FileQueryCache {
     private let capacity: Int
+    private let lifetime: TimeInterval
+    private let now: @Sendable () -> Date
     private var keys: [String] = []
-    private var answers: [String: [FileItem]] = [:]
+    private var answers: [String: (items: [FileItem], date: Date)] = [:]
 
-    init(capacity: Int) {
+    init(capacity: Int, lifetime: TimeInterval = 15, now: @escaping @Sendable () -> Date = { Date() }) {
         self.capacity = max(capacity, 1)
+        self.lifetime = lifetime
+        self.now = now
     }
 
     func value(for key: String) -> [FileItem]? {
-        answers[key]
+        guard let answer = answers[key], (0..<lifetime).contains(now().timeIntervalSince(answer.date)) else { return nil }
+        return answer.items
     }
 
     func store(_ items: [FileItem], for key: String) {
-        if answers.updateValue(items, forKey: key) == nil { keys.append(key) }
+        if answers.updateValue((items, now()), forKey: key) == nil { keys.append(key) }
         while keys.count > capacity {
             answers.removeValue(forKey: keys.removeFirst())
         }

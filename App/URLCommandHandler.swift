@@ -101,8 +101,7 @@ extension AppDelegate {
     /// Shows the panel with `text` in the search field.
     func showPanel(search text: String) {
         showPanel()
-        model.openFolderID = nil
-        model.query = text
+        model.startSearch(text)
     }
 
     /// Shows the panel with the folder called `name` expanded (case-insensitive). False if none.

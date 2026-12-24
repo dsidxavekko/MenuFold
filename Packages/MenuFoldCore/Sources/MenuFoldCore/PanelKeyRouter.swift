@@ -82,6 +82,8 @@ public struct PanelKeyContext: Sendable, Equatable {
     public var clipboardSelection = false
     /// Bundle id of the app under the selection (nil for a folder, a pane or no selection).
     public var selectedAppID: String?
+    /// A file row ("Документи") is selected: it can be shown in Finder, like an app.
+    public var fileSelected = false
     /// Something is selected in the grid (`selectedItemID != nil`).
     public var selectionExists = false
     public var queryEmpty = true
@@ -95,7 +97,7 @@ public struct PanelKeyContext: Sendable, Equatable {
     public init(overlay: Overlay = .none, folderOpen: Bool = false, folderTitleEditing: Bool = false,
                 clipboardTab: Bool = false, clipboardSelection: Bool = false, selectedAppID: String? = nil,
                 selectionExists: Bool = false, queryEmpty: Bool = true, canUndo: Bool = false,
-                canRedo: Bool = false, canTrash: Bool = false, rows: Int = 1) {
+                canRedo: Bool = false, canTrash: Bool = false, rows: Int = 1, fileSelected: Bool = false) {
         self.overlay = overlay
         self.folderOpen = folderOpen
         self.folderTitleEditing = folderTitleEditing
@@ -108,6 +110,7 @@ public struct PanelKeyContext: Sendable, Equatable {
         self.canRedo = canRedo
         self.canTrash = canTrash
         self.rows = rows
+        self.fileSelected = fileSelected
     }
 }
 
@@ -151,7 +154,7 @@ public enum PanelKeyAction: Sendable, Equatable {
     case activateSelection
     case undo
     case redo
-    /// ⌘R and ⇧Return: show the selected app in Finder.
+    /// ⌘R and ⇧Return: show the selected app or file in Finder.
     case revealSelection
     /// ⌘⌫: ask for the trash confirmation card.
     case requestTrash
@@ -302,7 +305,7 @@ public enum PanelKeyRouter {
             return redo ? .redo : .undo
         }
         if event.modifiers == .command {
-            if event.character == "r", context.selectedAppID != nil { return .revealSelection }
+            if event.character == "r", context.selectedAppID != nil || context.fileSelected { return .revealSelection }
             // With text in the search field ⌘⌫ keeps deleting the line, as in any text field.
             if event.key == .delete, context.queryEmpty, context.selectedAppID != nil, context.canTrash {
                 return .requestTrash
@@ -358,9 +361,9 @@ public enum PanelKeyRouter {
         if event.modifiers == .option, context.selectionExists, let direction = tileDirection(event.key) {
             return .moveTile(direction)
         }
-        if event.isReturn, context.selectedAppID != nil {
-            if event.modifiers == .option { return .launchNewInstance }
-            if event.modifiers == .shift { return .revealSelection }
+        if event.isReturn {
+            if event.modifiers == .option, context.selectedAppID != nil { return .launchNewInstance }
+            if event.modifiers == .shift, context.selectedAppID != nil || context.fileSelected { return .revealSelection }
         }
         return nil
     }

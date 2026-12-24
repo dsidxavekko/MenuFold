@@ -523,6 +523,7 @@ public final class GridModel {
         clipboardSelectedID = nil
         pendingTrashAppID = nil
         infoAppID = nil
+        folderPickerSourceID = nil
         quickActionsAppID = nil
         showsShortcutsHelp = false
     }

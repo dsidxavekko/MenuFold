@@ -153,3 +153,11 @@ Release without CI: while GitHub Actions is unavailable, run `scripts/release.sh
 - **Icons.** `IconCache` is `@Observable`: `cachedIcon` reads the cache only, `prefetch` loads missing icons in batches of 8 with `Task.yield()` and bumps `version` (read in `body`, so tiles refresh), `prefetchVisible(items)` warms a grid page. `AppIconArtwork(image:name:)` draws `AppIconPlaceholder` until the icon is cached; custom icons still win, `countLimit` stays 1000. `IconCache.removeAll()` at view unload now runs together with `FileIconCache.shared.removeAll()`.
 - **Clipboard shortcut.** `AppPreferences.clipboardHotKey` is registered by `HotKeyManager` under `clipboardKey` (layout shortcuts stay `app:` / `folder:`) and opens the panel on the clipboard tab with `PanelController.show(tab:)`; the same key hides it again.
 - **Tests.** 419 core tests in 58 suites and 74 app tests in 13 suites (was 352 and 28). New: `PanelKeyRouterTests` (router plus Home/End/Page math), `FileSearchTests`, `FileSearchModelTests`, `DockAndInstallTests`, `PreferenceAndHelpTests`.
+
+## 0.9.4 additions
+
+- File search: `FileSearching.searchFiles(matching:kind:limit:)` (default implementation ignores the kind). The Spotlight provider puts the kind into the predicate, reads up to `FileSearch.scanLimit` raw hits on the main actor, then filters, ranks and cuts them off it (`SpotlightFileSearchProvider.best`). `FileQueryCache` answers expire after 15 s.
+- `GridMetrics.columns` (fitted to the screen) is the only column count views may use; `AppPreferences.columns` is just the setting. `PanelController` sets `model.frequentLimit` after every `fitGrid`.
+- Opening a tab or a search from outside goes through `GridModel.switchTab(to:)` / `startSearch(_:)`, which leave folders and the clipboard tab properly.
+- Updates: `AppUpdateParsing.isCaskNewer` compares a cask with the bundle's own version (brew's record is stale for self-updating apps); appcast items with a `sparkle:channel` are skipped.
+- `BugFixes094Tests` (core and app) cover these regressions.

@@ -89,8 +89,10 @@ extension GridModel {
             return
         }
         let generation = fileSearchGeneration
-        // A kind filter is applied after the fact, so the provider is asked for the most it may give.
-        let askLimit = FileSearchQuery.parseDetailed(query).kind == nil ? FileSearch.defaultLimit : FileSearch.maxLimit
+        // A provider may ignore the kind (it is then applied to its answer), so it is asked for the
+        // most it may give.
+        let kind = FileSearchQuery.parseDetailed(query).kind
+        let askLimit = kind == nil ? FileSearch.defaultLimit : FileSearch.maxLimit
         let delay = fileSearchDelay
         isSearchingFiles = true
         fileSearchTask = Task { @MainActor [weak self] in
@@ -99,7 +101,7 @@ extension GridModel {
                 try? await Task.sleep(for: delay)
                 guard !Task.isCancelled else { return }
             }
-            let items = await provider.searchFiles(matching: text, limit: askLimit)
+            let items = await provider.searchFiles(matching: text, kind: kind, limit: askLimit)
             guard !Task.isCancelled else { return }
             self?.applyFileResults(items, for: text, generation: generation)
         }

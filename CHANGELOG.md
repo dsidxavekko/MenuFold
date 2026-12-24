@@ -4,6 +4,26 @@ Each `## <version>` section becomes the release notes: on the GitHub release pag
 window inside MenuFold (`scripts/release.sh` reads the section of the version it builds). Write for
 people who use the app, in English, as a `- ` list, with optional `### ` subheadings.
 
+## 0.9.4
+
+### Search
+- **File search finds the best match**: an older file with exactly the name you typed no longer gets lost behind newer ones, and `kind:` looks through all your files of that type instead of only the latest results.
+- Deleted files leave the results and new ones appear within seconds; before, an answer could stay outdated for as long as MenuFold was running.
+- ⌘R and ⇧Return show a selected file in Finder, as they do for apps.
+- A search started from a `menufold://search` link or Shortcuts looks for apps even when the clipboard tab was open.
+
+### App updates
+- Homebrew apps that updated themselves are no longer listed as outdated.
+- Beta versions of apps that use Sparkle are no longer offered as regular updates.
+
+### Fixes
+- On a small screen the grid now shrinks together with the panel.
+- Smart categories with "not used for N days" no longer include apps you opened while MenuFold was not running.
+- The "Create Folder with…" window no longer stays open when you reopen the panel.
+- The clipboard shortcut closes an open folder first, and does nothing while the clipboard tab is turned off.
+- Moving an app to the Trash waits until its support files are counted, so a quick Return no longer leaves them behind.
+- If restarting MenuFold after changing the data folder fails, changes from your other Macs keep arriving.
+
 ## 0.9.3
 
 ### Search

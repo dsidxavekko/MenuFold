@@ -255,9 +255,19 @@ extension GridModel {
         switchTab(to: tabs[((current + offset) % n + n) % n])
     }
 
+    /// Puts `text` into the search as an app search (URL scheme, Shortcuts). On the clipboard tab the
+    /// field filters the copied texts instead, so that tab is left first.
+    public func startSearch(_ text: String) {
+        openFolderID = nil
+        if tab == .clipboard { tab = .all }
+        query = text
+    }
+
     /// A tab chosen from the keyboard must be what the user then sees: a non-empty query ignores
-    /// the tab and an open folder covers the grid, so both are cleared.
-    private func switchTab(to newTab: GridTab) {
+    /// the tab and an open folder covers the grid, so both are cleared. A tab that is not available
+    /// (switched off in Settings) is ignored.
+    public func switchTab(to newTab: GridTab) {
+        guard availableTabs.contains(newTab) else { return }
         query = ""
         openFolderID = nil
         renamingFolderID = nil

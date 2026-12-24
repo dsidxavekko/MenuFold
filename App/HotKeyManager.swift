@@ -137,12 +137,21 @@ final class HotKeyManager {
 
     /// The shortcuts that should be registered now.
     private var wanted: [String: HotKey] {
+        let prefs = AppPreferences.shared
+        return Self.wanted(main: prefs.hotKey, clipboard: prefs.clipboardHotKey,
+                           showsClipboardTab: prefs.showsClipboardTab, targets: model?.layout.appHotkeys ?? [:])
+    }
+
+    /// The clipboard shortcut only counts while its tab is on: with the tab off there is nothing to
+    /// open, and the combination stays free for other apps.
+    static func wanted(main: HotKey?, clipboard: HotKey?, showsClipboardTab: Bool,
+                       targets: [String: AppHotkey]) -> [String: HotKey] {
         var all: [String: HotKey] = [:]
-        for (key, value) in model?.layout.appHotkeys ?? [:] {
+        for (key, value) in targets {
             all[key] = HotKey(keyCode: value.keyCode, carbonModifiers: value.modifiers)
         }
-        if let main = AppPreferences.shared.hotKey { all[Self.mainKey] = main }
-        if let clipboard = AppPreferences.shared.clipboardHotKey { all[Self.clipboardKey] = clipboard }
+        if let main { all[mainKey] = main }
+        if let clipboard, showsClipboardTab { all[clipboardKey] = clipboard }
         return all
     }
 

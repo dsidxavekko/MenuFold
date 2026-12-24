@@ -256,6 +256,7 @@ final class PanelController: NSObject, NSWindowDelegate {
         // Stay on the screen the panel is on, whatever the screen policy says.
         let anchor = NSPoint(x: panel.frame.midX, y: panel.frame.midY)
         DockGeometry.fitGrid(anchor: anchor, policy: .cursor)
+        model.frequentLimit = GridMetrics.columns
         let size = Self.panelSize
         guard panel.frame.size != size else { return }
         panel.setFrame(DockGeometry.panelFrame(size: size, anchor: anchor, policy: .cursor), display: true)
@@ -306,6 +307,8 @@ final class PanelController: NSObject, NSWindowDelegate {
         // Resolve the screen once: the activeWindow policy walks CGWindowList, which is not free.
         let screen = DockGeometry.targetScreen(anchor: anchor)
         DockGeometry.fitGrid(anchor: anchor, screen: screen)
+        // The "Часті" row fills one grid row, which may be shorter on this screen.
+        model.frequentLimit = GridMetrics.columns
         let size = Self.panelSize
         let frame = DockGeometry.panelFrame(size: size, anchor: anchor, screen: screen)
 
@@ -336,12 +339,13 @@ final class PanelController: NSObject, NSWindowDelegate {
     /// Opens the panel on `tab` (the clipboard shortcut): pressing the same shortcut again hides it,
     /// so one key toggles one tab the way the main shortcut toggles the panel.
     func show(tab: GridTab) {
-        if isShown, model.tab == tab {
+        if isShown, model.tab == tab, model.openFolderID == nil {
             hide()
             return
         }
         show()
-        model.tab = tab
+        // Closes an open folder and drops the query, so the tab is what the user then sees.
+        model.switchTab(to: tab)
     }
 
     func hide(reason: HideReason = .dismissed) {

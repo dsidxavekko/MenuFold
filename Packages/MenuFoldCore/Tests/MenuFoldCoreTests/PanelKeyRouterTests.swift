@@ -87,6 +87,16 @@ import Testing
         #expect(action(.character("r"), [.command, .shift], appSelected) == .passToFirstResponder)
     }
 
+    @Test func aSelectedFileCanBeShownInFinder() {
+        let file = PanelKeyContext(selectionExists: true, queryEmpty: false, fileSelected: true)
+        #expect(action(.character("r"), .command, file) == .revealSelection)
+        #expect(action(.return, .shift, file) == .revealSelection)
+        // The app-only shortcuts still have nothing to act on.
+        #expect(action(.return, .option, file) == .passToFirstResponder)
+        #expect(action(.character("i"), .command, file) == .passToFirstResponder)
+        #expect(action(.character("d"), .command, file) == .passToFirstResponder)
+    }
+
     @Test func commandDeleteAsksForTrash() {
         #expect(action(.delete, .command, PanelKeyContext(selectedAppID: "a", selectionExists: true, canTrash: true)) == .requestTrash)
         // A /System app, a folder tile or no selection: no card.

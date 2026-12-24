@@ -233,7 +233,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Task { @MainActor in
                 if let error {
                     NSLog("%@", "MenuFold: relaunch failed: \(error.localizedDescription)")
+                    // This copy keeps running: take everything released above back.
                     HotKeyManager.shared.start()
+                    self.layoutWatcher?.start()
+                    self.statsWatcher?.start()
+                    // What changed while nobody was watching.
+                    self.model.reloadLayoutFromDisk()
+                    self.model.reloadSharedStatsFromDisk()
                     return
                 }
                 NSApp.terminate(nil)

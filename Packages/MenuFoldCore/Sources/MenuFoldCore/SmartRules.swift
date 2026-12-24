@@ -19,7 +19,7 @@ public struct SmartRule: Identifiable, Codable, Hashable, Sendable {
     public var source: AppInstallSource?
     /// The app bundle is at least this many megabytes.
     public var minSizeMB: Int?
-    /// Not launched for at least this many days (`AppHistory.lastLaunched`, else Spotlight's date).
+    /// Not launched for at least this many days (`GridModel.lastUsed`: MenuFold's history or Spotlight's date, whichever is newer).
     /// An app with no known launch date does not match.
     public var unusedDays: Int?
 
@@ -111,7 +111,8 @@ extension GridModel {
     func smartCategory(for app: AppEntry) -> AppCategory? {
         guard !layout.smartRules.isEmpty else { return nil }
         let size = appSizes[app.id]
-        let last = history.lastLaunched[app.id] ?? app.lastUsedDate
+        // The newer of both dates: MenuFold's history misses launches made while it was not running.
+        let last = lastUsed(app)
         let date = now()
         return layout.smartRules.first { $0.matches(app, size: size, lastLaunch: last, now: date) }?.category
     }
